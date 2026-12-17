@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+﻿cmake_minimum_required(VERSION 3.21)
 
 project(QtLibraryManagement LANGUAGES CXX)
 
@@ -52,6 +52,7 @@ add_library(library_core STATIC
     src/reader/loantablemodel.cpp
     src/reader/myloanspage.cpp
     src/reader/searchbookpage.cpp
+    src/reader/uinotifier.cpp
 )
 target_link_libraries(library_core PUBLIC accounts_core catalog_core)
 
@@ -81,7 +82,11 @@ add_executable(tst_library_integration tests/integration/tst_library_integration
 target_link_libraries(tst_library_integration PRIVATE library_core Qt6::Test)
 add_test(NAME library_integration COMMAND tst_library_integration)
 
-foreach(test_name catalog_service catalog_ui accounts library_integration)
+add_executable(tst_reader tests/tst_reader.cpp resources.qrc)
+target_link_libraries(tst_reader PRIVATE library_core Qt6::Test)
+add_test(NAME reader COMMAND tst_reader)
+
+foreach(test_name catalog_service catalog_ui accounts library_integration reader)
     set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endforeach()
 
