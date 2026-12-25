@@ -19,6 +19,8 @@ public:
         ColCode = 0,   // 图书编号
         ColTitle,      // 书名
         ColBorrowedAt, // 借出时间
+        ColDueAt,      // 应还日期
+        ColRemaining,  // 剩余天数 / 超期天数
         ColStatus,     // 归还状态
         ColumnCount
     };

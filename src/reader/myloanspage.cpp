@@ -14,7 +14,7 @@
 
 namespace {
 
-enum FilterIndex { AllRecords = 0, UnreturnedOnly = 1, ReturnedOnly = 2 };
+enum FilterIndex { AllRecords = 0, UnreturnedOnly = 1, ReturnedOnly = 2, OverdueOnly = 3 };
 
 } // namespace
 
@@ -34,6 +34,7 @@ void MyLoansPage::buildUi()
     m_filterCombo->addItem(QStringLiteral("全部记录"));
     m_filterCombo->addItem(QStringLiteral("仅未归还"));
     m_filterCombo->addItem(QStringLiteral("仅已归还"));
+    m_filterCombo->addItem(QStringLiteral("仅超期"));
 
     m_refreshButton = new QPushButton(QStringLiteral("刷新"), this);
 
@@ -61,6 +62,10 @@ void MyLoansPage::buildUi()
     m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColTitle,
                                                      QHeaderView::Stretch);
     m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColBorrowedAt,
+                                                     QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColDueAt,
+                                                     QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColRemaining,
                                                      QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(LoanTableModel::ColStatus,
                                                      QHeaderView::ResizeToContents);
@@ -120,13 +125,18 @@ void MyLoansPage::applyFilter()
     const int filter = m_filterCombo->currentIndex();
     QList<lib::LoanInfo> visible;
     int unreturned = 0;
+    int overdue = 0;
 
     for (const lib::LoanInfo &loan : m_allLoans) {
-        if (!loan.isReturned())
+        const bool open = !loan.isReturned();
+        if (open)
             ++unreturned;
+        if (open && loan.isOverdue)
+            ++overdue;
         const bool keep = (filter == AllRecords)
-            || (filter == UnreturnedOnly && !loan.isReturned())
-            || (filter == ReturnedOnly && loan.isReturned());
+            || (filter == UnreturnedOnly && open)
+            || (filter == ReturnedOnly && loan.isReturned())
+            || (filter == OverdueOnly && open && loan.isOverdue);
         if (keep)
             visible.append(loan);
     }
@@ -135,6 +145,11 @@ void MyLoansPage::applyFilter()
 
     if (m_allLoans.isEmpty())
         showStatus(QStringLiteral("你还没有借阅记录"));
+    else if (overdue > 0)
+        showStatus(QStringLiteral("共 %1 条记录，其中未归还 %2 本，超期 %3 本")
+                       .arg(m_allLoans.size())
+                       .arg(unreturned)
+                       .arg(overdue));
     else
         showStatus(QStringLiteral("共 %1 条记录，其中未归还 %2 本")
                        .arg(m_allLoans.size())

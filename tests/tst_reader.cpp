@@ -20,6 +20,7 @@
 #include "reader/searchbookpage.h"
 #include "reader/uinotifier.h"
 
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
@@ -110,6 +111,12 @@ private slots:
     void disabledReaderIsRejected();
     void invalidSessionIsRejected();
 
+    // ---- 服务层 / 界面层：借阅期限与超期（B）----
+    void loanDueDateIsBorrowedPlusThirtyDays();
+    void overdueLoanIsReportedAndClearedAfterReturn();
+    void loanModelShowsDueAndOverdueColumns();
+    void myLoansPageShowsDueDateAndOverdueFilter();
+
     // ---- 界面层 ----
     void emptyKeywordShowsHint();
     void noStockRowDisablesBorrowButton();
@@ -121,6 +128,7 @@ private:
     int insertBook(const QString &code, const QString &title, const QString &author,
                    int total, int available, bool active = true);
     bool forceAvailableCount(int bookId, int available);
+    bool forceDueAt(int loanId, const QDateTime &dueUtc);
     int firstLoanIdFor(const QString &bookCode);
 
     QString workRoot() const;
@@ -202,6 +210,15 @@ bool TestReader::forceAvailableCount(int bookId, int available)
     query.prepare(QStringLiteral("UPDATE books SET available_count = ? WHERE id = ?"));
     query.addBindValue(available);
     query.addBindValue(bookId);
+    return query.exec();
+}
+
+bool TestReader::forceDueAt(int loanId, const QDateTime &dueUtc)
+{
+    QSqlQuery query(m_storage->database());
+    query.prepare(QStringLiteral("UPDATE loans SET due_at = ? WHERE id = ?"));
+    query.addBindValue(dueUtc.toString(Qt::ISODate));
+    query.addBindValue(loanId);
     return query.exec();
 }
 
@@ -538,6 +555,159 @@ void TestReader::failureIsReportedAndStockStillRefreshes()
     // 关键行为：失败也要刷新，界面上的可借量必须变成真实值 0，按钮随之禁用
     QCOMPARE(books->model()->index(row, BookTableModel::ColAvailable).data().toInt(), 0);
     QVERIFY(!borrow->isEnabled());
+}
+
+// ---------------- 借阅期限与超期（B） ----------------
+
+void TestReader::loanDueDateIsBorrowedPlusThirtyDays()
+{
+    const int bookId = insertBook(QStringLiteral("DUE-001"), QStringLiteral("到期测试书"),
+                                  QStringLiteral("测试作者"), 1, 1);
+    QVERIFY(bookId > 0);
+    QVERIFY(m_adapter->borrowBook(readerA(), bookId).ok);
+
+    const auto loans = m_adapter->listLoans(readerA());
+    QVERIFY2(loans.ok, qPrintable(loans.message));
+    const lib::LoanInfo *found = nullptr;
+    for (const lib::LoanInfo &loan : loans.value) {
+        if (loan.bookId == bookId && !loan.isReturned()) {
+            found = &loan;
+            break;
+        }
+    }
+    QVERIFY(found);
+    QVERIFY(found->borrowedAt.isValid());
+    QVERIFY(found->dueAt.isValid());
+
+    const qint64 period = qint64(CirculationService::loanPeriodDays) * 86400;
+    QVERIFY2(qAbs(found->borrowedAt.secsTo(found->dueAt) - period) <= 1,
+             "应还时间应为借出时间 + 30 天");
+    QVERIFY(!found->isOverdue);
+    QCOMPARE(found->overdueDays, 0);
+}
+
+void TestReader::overdueLoanIsReportedAndClearedAfterReturn()
+{
+    const int bookId = insertBook(QStringLiteral("DUE-002"), QStringLiteral("超期测试书"),
+                                  QStringLiteral("测试作者"), 1, 1);
+    QVERIFY(bookId > 0);
+    QVERIFY(m_adapter->borrowBook(readerA(), bookId).ok);
+    const int loanId = firstLoanIdFor(QStringLiteral("DUE-002"));
+    QVERIFY(loanId > 0);
+
+    // 把应还时间改到 2 天多以前，制造超期
+    QVERIFY(forceDueAt(loanId, QDateTime::currentDateTimeUtc().addDays(-2).addSecs(-60)));
+
+    const auto loans = m_adapter->listLoans(readerA());
+    QVERIFY2(loans.ok, qPrintable(loans.message));
+    const lib::LoanInfo *found = nullptr;
+    for (const lib::LoanInfo &loan : loans.value) {
+        if (loan.id == loanId) {
+            found = &loan;
+            break;
+        }
+    }
+    QVERIFY(found);
+    QVERIFY(found->dueAt.isValid());
+    QVERIFY(found->isOverdue);
+    QVERIFY2(found->overdueDays >= 2 && found->overdueDays <= 3,
+             "2 天 1 分钟前到期，超期天数应为 3 天");
+
+    // 归还后不再计入当前超期
+    QVERIFY(m_adapter->returnBook(readerA(), loanId).ok);
+    const auto afterLoans = m_adapter->listLoans(readerA());
+    QVERIFY2(afterLoans.ok, qPrintable(afterLoans.message));
+    const lib::LoanInfo *returned = nullptr;
+    for (const lib::LoanInfo &loan : afterLoans.value) {
+        if (loan.id == loanId) {
+            returned = &loan;
+            break;
+        }
+    }
+    QVERIFY(returned);
+    QVERIFY(returned->isReturned());
+    QVERIFY(!returned->isOverdue);
+    QCOMPARE(returned->overdueDays, 0);
+}
+
+void TestReader::loanModelShowsDueAndOverdueColumns()
+{
+    const QDateTime now = QDateTime::currentDateTime();
+
+    lib::LoanInfo future;
+    future.id = 1;
+    future.bookCode = QStringLiteral("B-FUTURE");
+    future.bookTitle = QStringLiteral("未来到期");
+    future.borrowedAt = now;
+    future.dueAt = now.addDays(10);
+
+    lib::LoanInfo overdue;
+    overdue.id = 2;
+    overdue.bookCode = QStringLiteral("B-OVERDUE");
+    overdue.bookTitle = QStringLiteral("已经超期");
+    overdue.borrowedAt = now.addDays(-32);
+    overdue.dueAt = now.addDays(-2);
+    overdue.isOverdue = true;
+    overdue.overdueDays = 2;
+
+    lib::LoanInfo returned;
+    returned.id = 3;
+    returned.bookCode = QStringLiteral("B-RETURNED");
+    returned.bookTitle = QStringLiteral("已经归还");
+    returned.borrowedAt = now.addDays(-20);
+    returned.dueAt = now.addDays(10);
+    returned.returnedAt = now;
+
+    LoanTableModel model;
+    model.setLoans({future, overdue, returned});
+
+    QCOMPARE(model.columnCount(), int(LoanTableModel::ColumnCount));
+    QCOMPARE(model.headerData(LoanTableModel::ColDueAt, Qt::Horizontal).toString(),
+             QStringLiteral("应还日期"));
+    QCOMPARE(model.headerData(LoanTableModel::ColRemaining, Qt::Horizontal).toString(),
+             QStringLiteral("剩余/超期"));
+
+    QCOMPARE(model.index(0, LoanTableModel::ColDueAt).data().toString(),
+             future.dueAt.toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+    QCOMPARE(model.index(0, LoanTableModel::ColRemaining).data().toString(),
+             QStringLiteral("剩 10 天"));
+
+    QCOMPARE(model.index(1, LoanTableModel::ColRemaining).data().toString(),
+             QStringLiteral("超期 2 天"));
+    QCOMPARE(model.index(1, LoanTableModel::ColStatus).data().toString(),
+             QStringLiteral("未归还"));
+
+    QCOMPARE(model.index(2, LoanTableModel::ColRemaining).data().toString(),
+             QStringLiteral("-"));
+    QVERIFY(model.index(2, LoanTableModel::ColStatus).data().toString()
+                .startsWith(QStringLiteral("已归还")));
+}
+
+void TestReader::myLoansPageShowsDueDateAndOverdueFilter()
+{
+    // 读者甲在 DEMO-001 上的未还记录（loans.id = 1）改为已超期
+    QVERIFY(forceDueAt(1, QDateTime::currentDateTimeUtc().addDays(-1).addSecs(-60)));
+
+    MyLoansPage page(m_adapter.get(), readerA());
+    auto *table = page.findChild<QTableView *>();
+    auto *filter = page.findChild<QComboBox *>();
+    QVERIFY(table && filter);
+    QCOMPARE(table->model()->columnCount(), int(LoanTableModel::ColumnCount));
+
+    const int row = rowForCode(*table->model(), LoanTableModel::ColCode, QStringLiteral("DEMO-001"));
+    QVERIFY(row >= 0);
+    QVERIFY(table->model()->index(row, LoanTableModel::ColDueAt).data().toString()
+            != QStringLiteral("-"));
+    QVERIFY(table->model()->index(row, LoanTableModel::ColRemaining).data().toString()
+                .startsWith(QStringLiteral("超期 ")));
+    QVERIFY(modelContainsText(page, QStringLiteral("超期 1 本")));
+
+    // 筛选"仅超期"后只剩超期记录
+    filter->setCurrentIndex(3);
+    QCOMPARE(filter->currentText(), QStringLiteral("仅超期"));
+    QCOMPARE(table->model()->rowCount(), 1);
+    QCOMPARE(table->model()->index(0, LoanTableModel::ColCode).data().toString(),
+             QStringLiteral("DEMO-001"));
 }
 
 QTEST_MAIN(TestReader)

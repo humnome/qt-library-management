@@ -48,7 +48,10 @@ struct LoanInfo {
     QString bookCode;        // 冗余用于显示
     QString bookTitle;       // 冗余用于显示
     QDateTime borrowedAt;    // borrowed_at 借出时间
+    QDateTime dueAt;         // due_at 应还时间（旧记录由业务层按借出 + 30 天补齐）
     QDateTime returnedAt;    // returned_at 空表示未归还
+    bool isOverdue = false;  // 仅未归还且已过应还时间时为 true
+    int overdueDays = 0;     // 当前超期天数，不足一天按一天计；未超期为 0
 
     bool isReturned() const { return returnedAt.isValid(); }
 };

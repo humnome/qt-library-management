@@ -1,4 +1,4 @@
-# 2 号模块接口说明（读者端）
+﻿# 2 号模块接口说明（读者端）
 
 适用范围：`src/reader/`。本文档是 2 号与其他三人联调时的契约说明，字段与接口名以
 [project-plan.md](project-plan.md) 第 2、3 节为准。
@@ -84,7 +84,7 @@ public:
 | --- | --- | --- |
 | `lib::UserSession` | `userId`、`username`、`displayName`、`role` | 读者身份；`isValid()` 要求 `userId > 0` |
 | `lib::BookInfo` | `id`、`code`、`title`、`author`、`totalCount`、`availableCount`、`isActive` | 查书页显示与借书 |
-| `lib::LoanInfo` | `id`、`bookId`、`bookCode`、`bookTitle`、`borrowedAt`、`returnedAt` | 我的借阅页显示与还书 |
+| `lib::LoanInfo` | `id`、`bookId`、`bookCode`、`bookTitle`、`borrowedAt`、`dueAt`、`returnedAt`、`isOverdue`、`overdueDays` | 我的借阅页显示与还书；`dueAt` 应还时间、`isOverdue` 仅未归还且已超期时为真、`overdueDays` 超期天数（不足一天按一天计） |
 
 ## 6. 界面规则
 
@@ -100,8 +100,14 @@ public:
 
 ### 我的借阅页
 
-- 筛选：全部记录 / 仅未归还 / 仅已归还；
-- 状态列：未归还，或"已归还 yyyy-MM-dd HH:mm"；
+- 筛选：全部记录 / 仅未归还 / 仅已归还 / 仅超期；
+- 列：图书编号、书名、借出时间、**应还日期**、**剩余/超期**、归还状态；
+- 状态列：未归还，或"已归还 yyyy-MM-dd HH:mm"（保持不变，兼容既有测试与调用方）；
+- 剩余/超期列：未归还且未超期显示"剩 N 天"（按应还时间向上取整，至少 1 天）；
+  未归还且已超期显示"超期 N 天"并标红；已归还或不显示 `-`；
+- 剩余/超期由业务层 `LoanInfo` 的 `dueAt` / `isOverdue` / `overdueDays` 提供，
+  借期（默认 30 天）与超期判定集中在 3 号的 `CirculationService`，界面不自行判断超期；
+- 底部状态："共 X 条记录，其中未归还 Y 本"，有超期时追加"，超期 Z 本"；
 - 归还按钮仅对未归还记录可用；已归还行文字变灰；
 - 归还成功：状态栏"归还成功：《书名》"；
 - 归还失败：状态栏显示业务提示，并弹出"归还失败"提示框。
@@ -130,6 +136,6 @@ readerui::reportFailure(parent, QStringLiteral("借阅失败"), message);
 ## 9. 已知边界
 
 1. 读者端不写 SQL、不本地修改库存；所有写入都由业务层的事务完成；
-2. 不显示"应还日期"（首版 `loans` 表无该字段）；
+2. 借期与超期判定在 3 号 `CirculationService`（默认借期 30 天，逾期是派生状态不落库）；读者端只展示 `LoanInfo` 的 `dueAt` / `isOverdue` / `overdueDays`；
 3. 续借与预约不在首版范围（见项目规划"后续可扩展"）；
 4. 千册双语演示库合入后，已在最终 `main` 的真实交付包中复核中英文书名、中英文作者检索以及借还全流程，记录见 [2 号模块测试记录](test-report-2.md) 第 9 节。

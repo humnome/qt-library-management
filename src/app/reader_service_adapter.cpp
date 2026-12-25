@@ -1,4 +1,4 @@
-#include "reader_service_adapter.h"
+﻿#include "reader_service_adapter.h"
 
 #include "catalog/book_service.h"
 #include "circulation/circulation_service.h"
@@ -105,7 +105,10 @@ lib::Result<QList<lib::LoanInfo>> ReaderServiceAdapter::listLoans(const lib::Use
         loans.append(lib::LoanInfo{
             loan.id, loan.bookId, loan.bookCode, loan.bookTitle,
             QDateTime::fromString(loan.borrowedAt, Qt::ISODate).toLocalTime(),
-            QDateTime::fromString(loan.returnedAt, Qt::ISODate).toLocalTime()
+            QDateTime::fromString(loan.dueAt, Qt::ISODate).toLocalTime(),
+            QDateTime::fromString(loan.returnedAt, Qt::ISODate).toLocalTime(),
+            loan.isOverdue,
+            loan.overdueDays
         });
     }
     return lib::Result<QList<lib::LoanInfo>>::success(std::move(loans));

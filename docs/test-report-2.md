@@ -1,4 +1,4 @@
-# 2 号模块测试记录
+﻿# 2 号模块测试记录
 
 日期：2026-12-21　|　模块：`src/reader/`　|　最终收口基线：`main` `93860a8`
 
@@ -150,3 +150,33 @@ CTest: reader Passed；最终 main 全量 7/7 通过
 ![归还后查书页：CLASSIC-026 馆藏 15 / 可借 15 已恢复，共 1 条其中 1 本可借](images/reader-stock-restored.png)
 
 ![读者乙的我的借阅：只显示本人的 DEMO-002 一条未归还记录](images/reader-b-loans-isolated.png)
+
+## 11. 功能补全阶段（B：借阅期限与超期）验证记录
+
+日期：2026-12-25　|　分支：`feature/reader-due`（基于 3 号 `feat/circulation-due-statistics` `e806ea6`，`main` `9d525e8` 之上）　|　环境：Windows 11 x64，Qt 6.12.0 `mingw_64`，MinGW GCC 13.1.0
+
+### 11.1 改动
+
+- `src/common/librarytypes.h`：`lib::LoanInfo` 新增 `dueAt`、`isOverdue`、`overdueDays`（字段语义与 3 号 `LoanRecord` 一致）
+- `src/app/reader_service_adapter.cpp`：`listLoans()` 映射 `LoanRecord::dueAt/isOverdue/overdueDays` 到 `lib::LoanInfo`
+- `src/reader/loantablemodel.*`：新增"应还日期""剩余/超期"两列；未超期显示"剩 N 天"、超期显示"超期 N 天"并标红、已归还显示 "-" 且保持灰色；**归还状态列文案保持"未归还 / 已归还 …"不变**（兼容既有集成测试）
+- `src/reader/myloanspage.*`：新增"仅超期"筛选；底部状态在存在超期时追加"，超期 Z 本"
+
+### 11.2 新增用例（4 个）
+
+| 用例 | 验证点 | 结果 |
+| --- | --- | --- |
+| `loanDueDateIsBorrowedPlusThirtyDays` | 借出后 `dueAt - borrowedAt = 30 天`；`isOverdue == false`、`overdueDays == 0` | 通过 |
+| `overdueLoanIsReportedAndClearedAfterReturn` | 把 `due_at` 改到 2 天多以前：`isOverdue == true`、`overdueDays` 为 2~3 天；归还后 `isOverdue == false`、`overdueDays == 0` | 通过 |
+| `loanModelShowsDueAndOverdueColumns` | 表头"应还日期 / 剩余超期"；未超期"剩 10 天"、超期"超期 2 天"、已归还 "-"；状态列文案不变 | 通过 |
+| `myLoansPageShowsDueDateAndOverdueFilter` | 我的借阅页显示应还日期与超期；切到"仅超期"后只剩 1 条；状态栏"超期 1 本" | 通过 |
+
+### 11.3 汇总
+
+```text
+Totals: 23 passed, 0 failed, 0 skipped, 0 blacklisted  (534 ms)
+```
+
+（21 个业务用例 + 2 个钩子；原 17 例 + 新增 4 例全部通过）
+
+验证方式：受限终端 moc + rcc + g++ 手工编译 18 个编译单元并运行 `tst_reader.exe`（`QT_QPA_PLATFORM=offscreen`）。标准 CMake + CTest 需在 3 号分支合并后于本机复跑并补录结果。
