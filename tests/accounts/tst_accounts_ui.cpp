@@ -10,16 +10,20 @@
 #include "accounts/sqlite_account_repository.h"
 #include "app/library_database.h"
 #include "app/main_window.h"
+#include "catalog/book_dialog.h"
 #include "catalog/book_service.h"
 #include "circulation/circulation_service.h"
 
 #include <QCheckBox>
+#include <QColor>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPalette>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStackedWidget>
@@ -102,6 +106,7 @@ private slots:
     void readerProfilePageAndDialogs();
     void legacyDatabaseMigrationAndSqliteRegistration();
     void previousReleaseGainsReaderCardIndexAfterBackup();
+    void catalogBookDialogUsesReadableSpinBoxOnDarkPalette();
 };
 
 void AccountsUiTest::initTestCase()
@@ -943,6 +948,63 @@ void AccountsUiTest::previousReleaseGainsReaderCardIndexAfterBackup()
         QCOMPARE(reader->readerType, QStringLiteral("教师"));
         QVERIFY(!repository.findByUsername(QStringLiteral("duplicate_card")).has_value());
     }
+}
+
+void AccountsUiTest::catalogBookDialogUsesReadableSpinBoxOnDarkPalette()
+{
+    // A dark system palette must not leave the unstyled spin box with dark text on a dark base.
+    struct AppearanceGuard {
+        QPalette palette = qApp->palette();
+        ~AppearanceGuard()
+        {
+            qApp->setPalette(palette);
+            qApp->setStyleSheet(applicationStyleSheet());
+        }
+    } guard;
+
+    QApplication::setStyle(QStringLiteral("Fusion"));
+    QPalette darkPalette = qApp->palette();
+    darkPalette.setColor(QPalette::Window, QColor(32, 32, 32));
+    darkPalette.setColor(QPalette::WindowText, QColor(240, 240, 240));
+    darkPalette.setColor(QPalette::Base, QColor(30, 30, 30));
+    darkPalette.setColor(QPalette::AlternateBase, QColor(45, 45, 45));
+    darkPalette.setColor(QPalette::Text, QColor(240, 240, 240));
+    darkPalette.setColor(QPalette::Button, QColor(45, 45, 45));
+    darkPalette.setColor(QPalette::ButtonText, QColor(240, 240, 240));
+    qApp->setPalette(darkPalette);
+    qApp->setStyleSheet(applicationStyleSheet());
+
+    BookDraft initial;
+    initial.code = QStringLiteral("CLASSIC-027");
+    initial.title = QStringLiteral("了不起的盖茨比（The Great Gatsby）");
+    initial.author = QStringLiteral("弗朗西斯·斯科特·菲茨杰拉德（F. Scott Fitzgerald）");
+    initial.totalCount = 15;
+
+    BookDialog dialog(BookDialog::Mode::Edit, initial);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    maybeSaveScreenshot(dialog, QStringLiteral("catalog-book-dialog-dark.png"));
+
+    auto *total = dialog.findChild<QSpinBox *>();
+    QVERIFY(total);
+    QCOMPARE(total->value(), 15);
+    QCOMPARE(total->text(), QStringLiteral("15 册"));
+    const QColor base = total->palette().color(QPalette::Base);
+    const QColor text = total->palette().color(QPalette::Text);
+    QVERIFY2(base.lightness() > 200,
+             qPrintable(QStringLiteral("馆藏总量背景过暗：%1").arg(base.name())));
+    QVERIFY2(text.lightness() < 100,
+             qPrintable(QStringLiteral("馆藏总量文字颜色过浅：%1").arg(text.name())));
+    QVERIFY2(base.lightness() - text.lightness() > 150,
+             qPrintable(QStringLiteral("馆藏总量对比度不足：背景 %1，文字 %2")
+                            .arg(base.name(), text.name())));
+
+    QTest::mouseClick(total, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(total->width() - 12, 10));
+    QCOMPARE(total->value(), 16);
+    QTest::mouseClick(total, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(total->width() - 12, total->height() - 10));
+    QCOMPARE(total->value(), 15);
 }
 
 QTEST_MAIN(AccountsUiTest)

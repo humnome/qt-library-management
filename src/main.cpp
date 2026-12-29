@@ -185,6 +185,51 @@ QString applicationStyleSheet()
         QLineEdit:focus {
             border: 1px solid #2d7c76;
         }
+        QSpinBox {
+            min-height: 40px;
+            padding: 0 11px;
+            color: #2d3230;
+            background: #fffefb;
+            border: 1px solid #cdc5b7;
+            border-radius: 4px;
+            selection-background-color: #b9ded7;
+        }
+        QSpinBox:focus {
+            border: 1px solid #2d7c76;
+        }
+        QSpinBox::up-button, QSpinBox::down-button {
+            subcontrol-origin: border;
+            width: 24px;
+            background: #fffefb;
+            border-left: 1px solid #cdc5b7;
+        }
+        QSpinBox::up-button {
+            subcontrol-position: top right;
+            margin: 1px 1px 0 0;
+            border-top-right-radius: 4px;
+            border-bottom: 1px solid #e4ddd1;
+        }
+        QSpinBox::down-button {
+            subcontrol-position: bottom right;
+            margin: 0 1px 1px 0;
+            border-bottom-right-radius: 4px;
+        }
+        QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+            background: #f5f1e8;
+        }
+        QSpinBox::up-button:pressed, QSpinBox::down-button:pressed {
+            background: #ebe4d8;
+        }
+        QSpinBox::up-arrow {
+            image: url(:/icons/spin-up.svg);
+            width: 8px;
+            height: 5px;
+        }
+        QSpinBox::down-arrow {
+            image: url(:/icons/spin-down.svg);
+            width: 8px;
+            height: 5px;
+        }
         QWidget#RegisterCard QLineEdit {
             min-height: 36px;
             padding: 0 9px;
