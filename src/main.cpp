@@ -429,6 +429,67 @@ QString applicationStyleSheet()
             color: #495550;
             spacing: 6px;
         }
+        QScrollBar:vertical {
+            width: 14px;
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            border: none;
+        }
+        QScrollBar:horizontal {
+            height: 14px;
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            border: none;
+        }
+        QScrollBar::handle:vertical {
+            min-height: 40px;
+            margin: 2px;
+            background: #8b8883;
+            border: none;
+            border-radius: 5px;
+        }
+        QScrollBar::handle:horizontal {
+            min-width: 40px;
+            margin: 2px;
+            background: #8b8883;
+            border: none;
+            border-radius: 5px;
+        }
+        QScrollBar::handle:vertical:hover,
+        QScrollBar::handle:horizontal:hover {
+            background: #75726d;
+        }
+        QScrollBar::handle:vertical:pressed,
+        QScrollBar::handle:horizontal:pressed {
+            background: #66635e;
+        }
+        QScrollBar::handle:vertical:disabled,
+        QScrollBar::handle:horizontal:disabled {
+            background: #cdc8bf;
+        }
+        QScrollBar::sub-line:vertical,
+        QScrollBar::add-line:vertical {
+            width: 0px;
+            height: 0px;
+            background: none;
+            border: none;
+        }
+        QScrollBar::sub-line:horizontal,
+        QScrollBar::add-line:horizontal {
+            width: 0px;
+            height: 0px;
+            background: none;
+            border: none;
+        }
+        QScrollBar::sub-page:vertical,
+        QScrollBar::add-page:vertical,
+        QScrollBar::sub-page:horizontal,
+        QScrollBar::add-page:horizontal {
+            background: transparent;
+            border: none;
+        }
         QTableView {
             background: #fffefa;
             alternate-background-color: #f8f5ee;
