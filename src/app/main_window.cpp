@@ -20,6 +20,8 @@
 #include <QTabBar>
 #include <QVBoxLayout>
 
+#include <functional>
+
 namespace {
 QWidget *makeContentPage(const QString &title, QWidget *content, QWidget *parent)
 {
@@ -141,6 +143,11 @@ QWidget *makeHeaderUserArea(const UserSession &session, QWidget *parent)
     identityLayout->addWidget(role, 0, Qt::AlignRight);
     layout->addLayout(identityLayout);
 
+    auto *refreshButton = new QPushButton(QStringLiteral("刷新"), area);
+    refreshButton->setObjectName(QStringLiteral("HeaderRefreshButton"));
+    refreshButton->setToolTip(QStringLiteral("重新加载当前窗口的数据"));
+    layout->addWidget(refreshButton);
+
     auto *logoutButton = new QPushButton(QStringLiteral("退出"), area);
     logoutButton->setObjectName(QStringLiteral("HeaderLogoutButton"));
     layout->addWidget(logoutButton);
@@ -253,6 +260,7 @@ MainWindow::MainWindow(const UserSession &session,
     rootLayout->addWidget(backdrop, 1);
     setCentralWidget(central);
 
+    std::function<void()> refreshAllPages;
     if (session.isAdmin()) {
         m_navigation->addTab(QStringLiteral("读者管理"));
         auto *readerPage =
@@ -308,6 +316,12 @@ MainWindow::MainWindow(const UserSession &session,
                     else if (page == loanSection)
                         loanPage->refresh();
                 });
+        refreshAllPages = [readerPage, catalogPage, circulationPage, loanPage] {
+            readerPage->refresh();
+            catalogPage->refresh();
+            circulationPage->refresh();
+            loanPage->refresh();
+        };
     } else {
         const auto readerSession = ReaderServiceAdapter::readerSession(session);
         m_navigation->addTab(QStringLiteral("图书查询"));
@@ -339,11 +353,20 @@ MainWindow::MainWindow(const UserSession &session,
                     else if (page == loanSection)
                         loanPage->reload();
                 });
+        refreshAllPages = [searchPage, loanPage] {
+            searchPage->reload();
+            loanPage->reload();
+        };
     }
 
     m_navigation->setCurrentIndex(0);
     m_pages->setCurrentIndex(0);
     sidebarStack->setCurrentIndex(0);
+
+    auto *refreshButton =
+        header->findChild<QPushButton *>(QStringLiteral("HeaderRefreshButton"));
+    if (refreshButton)
+        connect(refreshButton, &QPushButton::clicked, this, refreshAllPages);
 
     auto *logoutButton =
         header->findChild<QPushButton *>(QStringLiteral("HeaderLogoutButton"));

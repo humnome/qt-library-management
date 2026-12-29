@@ -167,7 +167,7 @@ QString applicationStyleSheet()
             border-radius: 4px;
             padding: 2px 7px;
         }
-        QPushButton#HeaderLogoutButton {
+        QPushButton#HeaderLogoutButton, QPushButton#HeaderRefreshButton {
             min-height: 32px;
             padding: 0 12px;
             color: #624b43;
